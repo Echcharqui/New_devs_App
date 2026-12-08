@@ -12,6 +12,8 @@ const PROPERTIES = [
 const Dashboard: React.FC = () => {
   const [selectedProperty, setSelectedProperty] = useState('prop-001');
 
+  const [reportMonth, setReportMonth] = useState('2024-03');
+
   return (
     <div className="p-4 lg:p-6 min-h-full">
       <div className="max-w-7xl mx-auto">
@@ -26,7 +28,7 @@ const Dashboard: React.FC = () => {
                   Monthly performance insights for your properties
                 </p>
               </div>
-              
+
               {/* Property Selector */}
               <div className="flex flex-col sm:items-end">
                 <label className="text-xs font-medium text-gray-700 mb-1">Select Property</label>
@@ -46,7 +48,18 @@ const Dashboard: React.FC = () => {
           </div>
 
           <div className="space-y-6">
-            <RevenueSummary propertyId={selectedProperty} />
+
+            <label>
+              Reporting month
+              <input
+                type="month"
+                value={reportMonth}
+                onChange={(event) => setReportMonth(event.target.value)}
+                className="ml-2 rounded border border-gray-300 px-2 py-1"
+              />
+            </label>
+
+            <RevenueSummary propertyId={selectedProperty} reportMonth={reportMonth} />
           </div>
         </div>
       </div>

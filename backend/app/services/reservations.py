@@ -31,7 +31,7 @@ async def calculate_monthly_revenue(property_id: str, month: int, year: int, db_
     
     return Decimal('0') # Placeholder for now until DB connection is finalized
 
-async def calculate_total_revenue(property_id: str, tenant_id: str) -> Dict[str, Any]:
+async def calculate_total_revenue(property_id: str, tenant_id: str,  month: int | None = None, year: int | None = None,) -> Dict[str, Any]:
     """
     Aggregates revenue from database.
     """
@@ -45,43 +45,56 @@ async def calculate_total_revenue(property_id: str, tenant_id: str) -> Dict[str,
         
         if db_pool.session_factory:
             async with (await db_pool.get_session()) as session:
-                # Use SQLAlchemy text for raw SQL
                 from sqlalchemy import text
-                
-                query = text("""
-                    SELECT 
-                        property_id,
-                        SUM(total_amount) as total_revenue,
-                        COUNT(*) as reservation_count
-                    FROM reservations 
-                    WHERE property_id = :property_id AND tenant_id = :tenant_id
-                    GROUP BY property_id
+
+                params = {"property_id": property_id, "tenant_id": tenant_id}
+                period_filter = ""
+
+                if month is not None and year is not None:
+                    start = datetime(year, month, 1)
+                    end = (
+                        datetime(year + 1, 1, 1)
+                        if month == 12
+                        else datetime(year, month + 1, 1)
+                    )
+                    params.update(start=start, end=end)
+                    period_filter = """
+                        AND r.check_in_date >=
+                            (CAST(:start AS timestamp) AT TIME ZONE p.timezone)
+                        AND r.check_in_date <
+                            (CAST(:end AS timestamp) AT TIME ZONE p.timezone)
+                    """
+
+                query = text(f"""
+                    SELECT SUM(r.total_amount) AS total_revenue,
+                           COUNT(*) AS reservation_count
+                    FROM reservations r
+                    JOIN properties p
+                      ON p.id = r.property_id AND p.tenant_id = r.tenant_id
+                    WHERE r.property_id = :property_id AND r.tenant_id = :tenant_id
+                    {period_filter}
+                    GROUP BY r.property_id
                 """)
-                
-                result = await session.execute(query, {
-                    "property_id": property_id, 
-                    "tenant_id": tenant_id
-                })
+                result = await session.execute(query, params)
                 row = result.fetchone()
-                
+
                 if row:
                     total_revenue = Decimal(str(row.total_revenue))
                     return {
                         "property_id": property_id,
                         "tenant_id": tenant_id,
                         "total": str(total_revenue),
-                        "currency": "USD", 
-                        "count": row.reservation_count
-                    }
-                else:
-                    # No reservations found for this property
-                    return {
-                        "property_id": property_id,
-                        "tenant_id": tenant_id,
-                        "total": "0.00",
                         "currency": "USD",
-                        "count": 0
+                        "count": row.reservation_count,
                     }
+
+                return {
+                    "property_id": property_id,
+                    "tenant_id": tenant_id,
+                    "total": "0.00",
+                    "currency": "USD",
+                    "count": 0,
+                }
         else:
             raise Exception("Database pool not available")
             
